@@ -84,8 +84,8 @@ export function parseFasta(text) {
       totalRecords: records.length,
       emptyRecords: records.filter((record) => record.rawSequenceLength === 0).length,
       duplicateIds: duplicateIds.length,
-      minLength: lengths.length ? Math.min(...lengths) : 0,
-      maxLength: lengths.length ? Math.max(...lengths) : 0,
+      minLength: lengths.length ? lengths.reduce((m, v) => (v < m ? v : m), Infinity) : 0,
+      maxLength: lengths.length ? lengths.reduce((m, v) => (v > m ? v : m), -Infinity) : 0,
       meanLength: lengths.length ? lengths.reduce((sum, value) => sum + value, 0) / lengths.length : 0
     }
   };

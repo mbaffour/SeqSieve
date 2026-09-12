@@ -42,12 +42,18 @@ export function dedupeRecords(records = [], options = {}) {
         keyHash: hashString(key),
         records: [],
         memberOrientations: new Map(),
+        // Normalized (comparison) sequence per member, keyed by original
+        // index. In "sequence"/"record" mode every member's comparisonSequence
+        // is the key itself; in "id" mode members can genuinely differ (SS-3),
+        // so this is tracked per-member rather than assumed uniform.
+        memberNormalizedSequences: new Map(),
         normalizedLength: comparisonSequence.length
       });
     }
     const group = groupsByKey.get(key);
     group.records.push(record);
     group.memberOrientations.set(record.index, orientation);
+    group.memberNormalizedSequences.set(record.index, normalized);
   });
 
   const groups = [...groupsByKey.values()].map((group, index) => {
@@ -58,11 +64,22 @@ export function dedupeRecords(records = [], options = {}) {
       ? `${representativeId} count=${group.records.length} original_representative=${representativeRecord.id}`
       : representativeRecord.header;
 
+    // In "id" mode, members are grouped by identifier alone, so their
+    // sequences may genuinely diverge (SS-3) -- e.g. two records that share an
+    // id but were edited independently. Flag it explicitly rather than
+    // silently keeping only the representative's sequence.
+    const normalizedSequences = group.records.map((record) => group.memberNormalizedSequences.get(record.index));
+    const membersShareSequence = normalizedSequences.every((seq) => seq === normalizedSequences[0]);
+    if (mode === "id" && !membersShareSequence) {
+      warnings.push(`Group ${group.key.replace(/^id:/, "")} (mode "id"): ${group.records.length} records share identifier "${representativeRecord.id}" but their sequences differ; only "${representativeRecord.id}" (index ${representativeRecord.index + 1}) was kept.`);
+    }
+
     const members = group.records.map((record) => ({
       originalIndex: record.index,
       originalId: record.id,
       originalHeader: record.header,
       sequenceLength: record.sequence.length,
+      normalizedLength: (group.memberNormalizedSequences.get(record.index) || "").length,
       matchOrientation: group.memberOrientations.get(record.index) || "forward",
       isRepresentative: record.index === representativeRecord.index,
       meanQuality: record.meanQuality ?? ""
@@ -79,6 +96,7 @@ export function dedupeRecords(records = [], options = {}) {
       representativeQuality: representativeRecord.quality || "",
       count: group.records.length,
       normalizedLength: group.normalizedLength,
+      membersShareSequence,
       members
     };
   });
@@ -90,7 +108,10 @@ export function dedupeRecords(records = [], options = {}) {
     representative_id: group.representativeId,
     representative_header: group.representativeHeader,
     group_id: group.groupId,
-    sequence_length: member.sequenceLength,
+    // The normalized length actually used for comparison (SS-5), not the raw
+    // input length -- these can differ once whitespace/gap/case options strip
+    // characters before comparison.
+    sequence_length: member.normalizedLength,
     match_orientation: member.matchOrientation,
     is_representative: member.isRepresentative ? "yes" : "no",
     dedupe_key_hash: group.keyHash,
@@ -104,7 +125,8 @@ export function dedupeRecords(records = [], options = {}) {
     count: group.count,
     member_ids: group.members.map((member) => member.originalId).join(";"),
     member_headers: group.members.map((member) => member.originalHeader).join(" || "),
-    normalized_length: group.normalizedLength
+    normalized_length: group.normalizedLength,
+    members_share_sequence: group.membersShareSequence ? "yes" : "no"
   }));
 
   const countRows = groups.map((group) => ({
@@ -129,7 +151,7 @@ export function dedupeRecords(records = [], options = {}) {
       uniqueRecords: groups.length,
       duplicateRecordsCollapsed,
       percentRedundancy: records.length ? (duplicateRecordsCollapsed / records.length) * 100 : 0,
-      largestGroupSize: groups.length ? Math.max(...groups.map((group) => group.count)) : 0,
+      largestGroupSize: groups.length ? groups.reduce((m, group) => (group.count > m ? group.count : m), 0) : 0,
       dedupeMode: mode,
       representativeRule: options.representativeRule,
       reverseComplementUsed: Boolean(rcAllowed),
