@@ -145,6 +145,26 @@ Then open `http://localhost:8000/`.
 
 The design contract is documented in `design.md`. The CSS is token-driven and includes dark and light themes, accessible focus states, responsive tables, dashboard panels, warning states, and a scientific visual identity.
 
+## Related Tools
+
+This collection has two other sequence-deduplication tools; none of the three
+is "superseded" by another, but they trade off differently:
+
+- **SeqDedupe** (R/Shiny) has pre-dedup length/GC/N/ambiguity filters,
+  before/after length histograms, and multi-file merge that SeqSieve doesn't.
+  It has no reverse-complement matching and, on internal whitespace within a
+  sequence line, disagrees with SeqSieve (SeqDedupe strips it; SeqSieve
+  normalizes it away by default too, but check its README for exact
+  semantics before assuming the two tools will group an input identically).
+- **SeqSieve** (this tool) has reverse-complement-aware matching, five
+  representative-selection rules, richer provenance exports (mapping/
+  duplicate-group/reproducibility JSON), whitespace/gap/case toggles, and a
+  CI-backed validation suite.
+
+Pick SeqDedupe when you want pre-dedup QC filtering and multi-file merge in a
+GUI R app; pick SeqSieve for reverse-complement awareness, richer per-record
+provenance, or a browser-only (no-install) workflow.
+
 ## Roadmap
 
 See `ROADMAP.md`.
