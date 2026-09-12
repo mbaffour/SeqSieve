@@ -1,7 +1,7 @@
 import { parseFasta } from "./fastaParser.js";
 import { parseFastq } from "./fastqParser.js";
 import { dedupeRecords } from "./dedupeEngine.js";
-import { detectSequenceType } from "./sequenceUtils.js";
+import { detectSequenceType, reverseComplement, hashString } from "./sequenceUtils.js";
 
 export const demoFasta = `>phage_tail_fiber_A source=M13
 MKKLLFAIPLVVPFYSHS
@@ -62,8 +62,37 @@ IIII
 TGCA
 +
 ####
+`,
+  unknown_char_rc_test: `>a
+TTTX
+>b
+TTTZ
+>c
+TTTA
+`,
+  id_mode_divergent_sequence_test: `>seq1 versionA
+AAAACCCC
+>seq1 versionB
+GGGGTTTT
+`,
+  normalized_length_whitespace_test: `>a
+AC GT
+>b
+ACGTAA
 `
 };
+
+function makeSyntheticFasta(n) {
+  const lines = [];
+  for (let i = 0; i < n; i += 1) {
+    // Length cycles 1..200 so min/max are analytically known (1 and 200)
+    // regardless of n, as long as n >= 200.
+    const len = (i % 200) + 1;
+    lines.push(`>rec${i}`);
+    lines.push("A".repeat(len));
+  }
+  return lines.join("\n") + "\n";
+}
 
 export function runValidationTests() {
   const tests = [
@@ -153,6 +182,95 @@ export function runValidationTests() {
           pass: result.summary.uniqueRecords === 2 && firstGroup?.representativeRecord.id === "read2",
           expected: "2 unique; read2 selected for duplicated ACGT",
           observed: `${result.summary.uniqueRecords} unique; representative=${firstGroup?.representativeRecord.id || "none"}`
+        };
+      }
+    },
+    {
+      // SS-1: reverseComplement must not map unknown characters to "N" --
+      // that made it non-involutive and let canonicalizeForReverseComplement
+      // silently merge genuinely different sequences ("TTTX" and "TTTZ").
+      name: "unknown characters are preserved (not merged) in RC canonicalization",
+      run: () => {
+        const involution = reverseComplement(reverseComplement("ATGCU*X1", "DNA"), "DNA") === "ATGCU*X1";
+        const parsed = parseFasta(testFixtures.unknown_char_rc_test);
+        const result = dedupeRecords(parsed.records, baseOptions({ sequenceType: "DNA", reverseComplement: true }));
+        const pass = involution && result.summary.uniqueRecords === 3;
+        return {
+          pass,
+          expected: "reverseComplement is an involution even with unknown chars; TTTX/TTTZ/TTTA all stay distinct (3 unique)",
+          observed: `involution=${involution}; uniqueRecords=${result.summary.uniqueRecords}`
+        };
+      }
+    },
+    {
+      // SS-2: Math.min(...array)/Math.max(...array) crashes with
+      // "RangeError: Maximum call stack size exceeded" at roughly 125-130k
+      // elements (an engine argument-count limit). 200,000 records is
+      // comfortably past that threshold and inside the amplicon-dereplication
+      // use case the README advertises.
+      name: "200,000-record input does not crash (spread-operator min/max)",
+      run: () => {
+        const N = 200000;
+        const parsed = parseFasta(makeSyntheticFasta(N));
+        const parserMinMaxOk = parsed.stats.minLength === 1 && parsed.stats.maxLength === 200;
+        const result = dedupeRecords(parsed.records, baseOptions({ sequenceType: "DNA" }));
+        // Every 200-length block of records has one sequence per length
+        // (1..200), so the largest group size is N/200 (all records with the
+        // same length collapse into one group in "sequence" mode).
+        const expectedLargestGroup = N / 200;
+        return {
+          pass: parsed.records.length === N && parserMinMaxOk && result.summary.largestGroupSize === expectedLargestGroup,
+          expected: `no crash; minLength=1, maxLength=200, largestGroupSize=${expectedLargestGroup}`,
+          observed: `records=${parsed.records.length}, minLength=${parsed.stats.minLength}, maxLength=${parsed.stats.maxLength}, largestGroupSize=${result.summary.largestGroupSize}`
+        };
+      }
+    },
+    {
+      // SS-3: "id" mode groups by identifier alone, so members can hold
+      // divergent sequences. That must now produce an explicit engine
+      // warning and members_share_sequence: "no" on the duplicate row.
+      name: "id mode flags groups whose members' sequences diverge",
+      run: () => {
+        const parsed = parseFasta(testFixtures.id_mode_divergent_sequence_test);
+        const result = dedupeRecords(parsed.records, baseOptions({ mode: "id", sequenceType: "DNA" }));
+        const row = result.duplicateRows[0];
+        const pass = result.summary.uniqueRecords === 1
+          && row?.members_share_sequence === "no"
+          && result.warnings.some((w) => w.includes("sequences differ"));
+        return {
+          pass,
+          expected: '1 group; members_share_sequence="no"; a divergence warning',
+          observed: `uniqueRecords=${result.summary.uniqueRecords}; members_share_sequence=${row?.members_share_sequence}; warnings=${JSON.stringify(result.warnings)}`
+        };
+      }
+    },
+    {
+      // SS-5: the mapping table's sequence_length must reflect the
+      // NORMALIZED length actually used for comparison, not the raw input
+      // length (which can include whitespace stripped before comparing).
+      name: "mapping row sequence_length is normalized, not raw",
+      run: () => {
+        const parsed = parseFasta(testFixtures.normalized_length_whitespace_test);
+        const result = dedupeRecords(parsed.records, baseOptions({ sequenceType: "DNA", removeWhitespace: true }));
+        const rowA = result.mappingRows.find((r) => r.original_id === "a");
+        return {
+          pass: rowA?.sequence_length === 4,
+          expected: '"AC GT" (raw length 5) normalizes to "ACGT" (length 4)',
+          observed: `sequence_length=${rowA?.sequence_length}`
+        };
+      }
+    },
+    {
+      // SS-4: dedupe_key_hash is now a wider (64-bit-ish, 16 hex char) digest
+      // instead of 32-bit FNV-1a, cutting the collision probability at
+      // 100,000 groups from ~70% to negligible.
+      name: "dedupe_key_hash is a widened (16 hex char) digest",
+      run: () => {
+        const digest = hashString("sequence:ACGT");
+        return {
+          pass: /^[0-9a-f]{16}$/.test(digest),
+          expected: "16 lowercase hex characters",
+          observed: digest
         };
       }
     }
