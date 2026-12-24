@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.1 — December 2026 loop, round 3
+
+- The methods paragraph, summary report and reproducibility JSON say whitespace was removed for FASTQ input; with "Remove internal whitespace" off they said it was kept.
+- Blank lines at the end of a FASTQ whose last record is cut off no longer get the whole file refused (0.3.0); the incomplete record is dropped with a warning, as in 0.2.0.
+
 ## 0.3.0 — December 2026 loop
 
 - Numbers change: `match_orientation` (mapping TSV) and `matchOrientation` (JSON) are now relative to the exported representative. Before, they were relative to a hidden canonical strand: for records GCATT, GCATT, AATGC with representative GCATT the column read reverse_complement, reverse_complement, forward; it now reads forward, forward, reverse_complement. Grouping is unchanged.

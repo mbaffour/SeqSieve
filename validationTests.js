@@ -409,6 +409,27 @@ export function runValidationTests() {
     }
   );
 
+  tests.push(
+    {
+      name: "FASTQ: trailing blank lines do not turn a truncated last record into an error",
+      run: () => {
+        const head = "@r1\nACGT\n+\nIIII\n";
+        const read = (tail) => {
+          const p = parseFastq(head + tail);
+          return p.errors.length ? "refused" : `${p.records.map((r) => `${r.id}:${r.sequence}`).join(",")}${p.warnings.some((w) => w.includes("dropped")) ? " dropped" : ""}`;
+        };
+        const tails = [
+          "@r2\nTT\n\n\n", "@r2\nTT\n\n\n\n", "@r2\nTT\n+\n\n\n",
+          "@e\n\n+\n\n", "@e\n\n+\n\n\n\n",
+          "@r2\nTTTT\n+\nII\n\n\n"
+        ];
+        const seen = tails.map(read).join(" | ");
+        const expected = "r1:ACGT dropped | r1:ACGT dropped | r1:ACGT dropped | r1:ACGT,e: | r1:ACGT,e: | refused";
+        return { pass: seen === expected, expected, observed: seen };
+      }
+    }
+  );
+
   return tests.map((test) => {
     try {
       const outcome = test.run();

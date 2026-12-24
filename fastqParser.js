@@ -13,12 +13,19 @@ export function parseFastq(text) {
   // expected (a zero-length read has blank sequence and quality lines). A record
   // that fails any check rejects the whole input: guessing where the next one
   // starts invents reads. SeqDedupe's parse_fastq applies the same rules.
+  let last = lines.length - 1; // last line that is not blank
+  while (last >= 0 && lines[last].trim() === "") last -= 1;
   let i = 0;
   while (i < lines.length) {
     const headerLine = lines[i];
     if (headerLine.trim() === "") { i += 1; continue; }
-    if (i + 3 >= lines.length) {
-      warnings.push(`Line ${i + 1}: the last ${lines.length - i} line(s) do not form a complete FASTQ record (line count not a multiple of 4) and were dropped.`);
+    // A tail with fewer than four lines before the trailing blank lines is an
+    // incomplete record. The exception is a zero-length read, whose own
+    // sequence and quality lines are blank.
+    const emptyRead = i + 3 < lines.length && lines[i + 1].trim() === ""
+      && lines[i + 2].startsWith("+") && lines[i + 3].trim() === "";
+    if (i + 3 >= lines.length || (i + 3 > last && !emptyRead)) {
+      warnings.push(`Line ${i + 1}: the last ${last - i + 1} line(s) do not form a complete FASTQ record (the file ends before its four lines are filled) and were dropped.`);
       break;
     }
     const startLine = i + 1;
