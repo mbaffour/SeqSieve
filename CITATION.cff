@@ -1,7 +1,7 @@
 cff-version: 1.2.0
 message: "If you use SeqSieve in your work, please cite it using the metadata below."
 title: "SeqSieve: Browser-based exact sequence deduplication with provenance-preserving exports"
-version: "0.3.0"
+version: "0.3.1"
 authors:
   - family-names: "Awuah"
     given-names: "Michael Baffour"
