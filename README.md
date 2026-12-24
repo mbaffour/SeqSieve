@@ -88,11 +88,11 @@ Preview tables show the first 100 rows for responsiveness. Downloads include the
 
 Example protein FASTA language:
 
-> Protein sequences were deduplicated by exact sequence identity using SeqSieve v0.1.0. The first occurrence of each unique sequence was retained as the representative sequence. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
+> Protein sequences were deduplicated by exact sequence identity using SeqSieve v0.3.0. For comparison, letter case was ignored, internal whitespace was removed, and gap characters (- and .) were kept. The first occurrence of each unique sequence was retained as the representative. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
 
 Example DNA reverse-complement language:
 
-> DNA sequences were deduplicated by exact normalized sequence identity using SeqSieve v0.1.0. Reverse-complement-aware matching was enabled, and selected representative sequences were retained in their original orientation. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
+> DNA sequences were deduplicated by exact sequence identity using SeqSieve v0.3.0. For comparison, letter case was ignored, internal whitespace was removed, and gap characters (- and .) were kept. Reverse-complement-aware matching was enabled, and selected representative sequences were retained in their original orientation. The first occurrence of each unique sequence was retained as the representative. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
 
 ## Browser Limitations
 

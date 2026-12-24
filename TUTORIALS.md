@@ -86,7 +86,7 @@ FASTQ deduplication can alter apparent read abundance. Retain mapping and counts
 Use this to understand how SeqSieve reports questionable inputs.
 
 1. Upload `test-data/malformed_records.fasta`.
-2. Run analysis.
+2. Click `Deduplicate`.
 3. Open the `Warnings` tab.
 4. Review warnings for:
    - Text before the first FASTA header

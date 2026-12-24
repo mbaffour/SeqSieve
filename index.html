@@ -30,6 +30,12 @@
       </div>
     </header>
 
+    <div class="file-notice" id="fileNotice" role="alert" hidden>
+      SeqSieve cannot run from a file opened from disk: the browser blocks its scripts, so the buttons do nothing.
+      Use the <a href="https://mbaffour.github.io/SeqSieve/">hosted app</a>, or run <code>python -m http.server</code> in this folder and open http://localhost:8000/.
+    </div>
+    <script>if (location.protocol === "file:") document.getElementById("fileNotice").hidden = false;</script>
+
     <main id="top">
       <section class="hero section-band">
         <div class="hero-copy">
@@ -41,34 +47,6 @@
             <button class="button ghost" id="runTestsHero" type="button">Run validation tests</button>
           </div>
         </div>
-        <div class="instrument-panel" aria-label="SeqSieve workflow summary">
-          <figure class="visual-card hero-photo-card">
-            <img src="./assets/seqsieve-hero-sieve.webp" alt="A glowing molecular sieve sorting sequence bands in a dark laboratory scene" width="1500" height="750" fetchpriority="high">
-            <figcaption>Exact sequence redundancy passes through the sieve; biological provenance stays visible.</figcaption>
-          </figure>
-          <div class="mesh-card">
-            <span class="mesh-label">Exact dedupe</span>
-            <div class="sequence-bands" aria-hidden="true">
-              <span></span><span></span><span></span><span></span><span></span>
-            </div>
-            <p>Identical normalized sequences collapse into one representative while every original record remains traceable.</p>
-          </div>
-          <div class="not-clustering">
-            <strong>Not similarity clustering</strong>
-            <p>Percent identity or coverage grouping belongs to tools such as CD-HIT, MMseqs2, VSEARCH, or usearch-like workflows.</p>
-          </div>
-        </div>
-      </section>
-
-      <section class="visual-story section-band" aria-label="SeqSieve visual workflow">
-        <figure class="visual-card">
-          <img src="./assets/seqsieve-tutorial-lab.webp" alt="A lab notebook, reverse-complement mirror, FASTQ quality display, and warning clipboard for sequence workflows" width="1200" height="800" loading="lazy">
-          <figcaption>Workflow tutorials cover FASTA cleanup, reverse-complement DNA, FASTQ quality representatives, and input warnings.</figcaption>
-        </figure>
-        <figure class="visual-card">
-          <img src="./assets/seqsieve-local-vault.webp" alt="A transparent local vault holding sequence files inside a browser-only laboratory workstation" width="1200" height="800" loading="lazy">
-          <figcaption>Files stay in your browser. SeqSieve has no server, analytics, tracking, or hidden upload path.</figcaption>
-        </figure>
       </section>
 
       <section class="workbench">
@@ -157,12 +135,11 @@
             <div class="panel-heading">
               <div>
                 <p class="eyebrow">Run</p>
-                <h2 id="actionTitle">Analyze locally</h2>
+                <h2 id="actionTitle">Run locally</h2>
               </div>
               <span id="workerStatus" class="status-pill">Worker ready</span>
             </div>
             <div class="button-row">
-              <button class="button secondary" id="analyzeButton" type="button">Analyze only</button>
               <button class="button primary" id="dedupeButton" type="button">Deduplicate</button>
               <button class="button ghost" id="cancelButton" type="button" disabled>Cancel</button>
               <button class="button danger" id="resetButton" type="button">Reset</button>
@@ -176,6 +153,7 @@
                 <span id="progressFill"></span>
               </div>
             </div>
+            <p class="run-error" id="runError" role="alert" hidden></p>
             <p class="privacy-note">Files are read by your browser only. SeqSieve has no server, database, analytics, or tracking code.</p>
           </section>
         </div>
@@ -214,15 +192,15 @@
               </label>
             </div>
             <div class="tabs" role="tablist" aria-label="Result previews">
-              <button class="tab active" data-tab="deduped" role="tab" aria-selected="true">Deduplicated</button>
-              <button class="tab" data-tab="mapping" role="tab">Mapping</button>
-              <button class="tab" data-tab="groups" role="tab">Duplicate groups</button>
-              <button class="tab" data-tab="counts" role="tab">Counts</button>
-              <button class="tab" data-tab="warnings" role="tab">Warnings</button>
-              <button class="tab" data-tab="methods" role="tab">Methods</button>
-              <button class="tab" data-tab="json" role="tab">JSON metadata</button>
+              <button class="tab active" id="tab-deduped" aria-controls="previewContent" data-tab="deduped" role="tab" aria-selected="true">Deduplicated</button>
+              <button class="tab" id="tab-mapping" aria-controls="previewContent" data-tab="mapping" role="tab">Mapping</button>
+              <button class="tab" id="tab-groups" aria-controls="previewContent" data-tab="groups" role="tab">Duplicate groups</button>
+              <button class="tab" id="tab-counts" aria-controls="previewContent" data-tab="counts" role="tab">Counts</button>
+              <button class="tab" id="tab-warnings" aria-controls="previewContent" data-tab="warnings" role="tab">Warnings</button>
+              <button class="tab" id="tab-methods" aria-controls="previewContent" data-tab="methods" role="tab">Methods</button>
+              <button class="tab" id="tab-json" aria-controls="previewContent" data-tab="json" role="tab">JSON metadata</button>
             </div>
-            <div id="previewContent" class="preview-content" tabindex="0"></div>
+            <div id="previewContent" class="preview-content" role="tabpanel" aria-labelledby="tab-deduped" tabindex="0"></div>
           </section>
 
           <aside class="panel export-panel" aria-labelledby="exportTitle">
@@ -246,6 +224,37 @@
           </aside>
         </div>
       </section>
+
+      <section class="visual-story section-band" aria-label="SeqSieve visual workflow">
+        <figure class="visual-card">
+          <img src="./assets/seqsieve-tutorial-lab.webp" alt="A lab notebook, reverse-complement mirror, FASTQ quality display, and warning clipboard for sequence workflows" width="1200" height="800" loading="lazy">
+          <figcaption>Workflow tutorials cover FASTA cleanup, reverse-complement DNA, FASTQ quality representatives, and input warnings.</figcaption>
+        </figure>
+        <figure class="visual-card">
+          <img src="./assets/seqsieve-local-vault.webp" alt="A transparent local vault holding sequence files inside a browser-only laboratory workstation" width="1200" height="800" loading="lazy">
+          <figcaption>Files stay in your browser. SeqSieve has no server, analytics, tracking, or hidden upload path.</figcaption>
+        </figure>
+      </section>
+
+      <div class="section-band workflow-summary">
+        <div class="instrument-panel" aria-label="SeqSieve workflow summary">
+          <figure class="visual-card hero-photo-card">
+            <img src="./assets/seqsieve-hero-sieve.webp" alt="A glowing molecular sieve sorting sequence bands in a dark laboratory scene" width="1500" height="750" fetchpriority="high">
+            <figcaption>Exact sequence redundancy passes through the sieve; biological provenance stays visible.</figcaption>
+          </figure>
+          <div class="mesh-card">
+            <span class="mesh-label">Exact dedupe</span>
+            <div class="sequence-bands" aria-hidden="true">
+              <span></span><span></span><span></span><span></span><span></span>
+            </div>
+            <p>Identical normalized sequences collapse into one representative while every original record remains traceable.</p>
+          </div>
+          <div class="not-clustering">
+            <strong>Not similarity clustering</strong>
+            <p>Percent identity or coverage grouping belongs to tools such as CD-HIT, MMseqs2, VSEARCH, or usearch-like workflows.</p>
+          </div>
+        </div>
+      </div>
 
       <section class="education" id="docs" aria-labelledby="educationTitle">
         <div class="section-heading">
@@ -278,7 +287,7 @@
     </main>
 
     <footer class="site-footer">
-      <span>SeqSieve v0.1.0</span>
+      <span id="appVersion">SeqSieve v0.3.0</span>
       <span>Runs locally in your browser. No sequence data are uploaded.</span>
       <a href="https://github.com/mbaffour/SeqSieve/">GitHub</a>
       <span>Citation metadata in CITATION.cff</span>

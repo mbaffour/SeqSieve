@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.2.0";
+export const APP_VERSION = "0.3.0";
 
 const DNA_CODES = new Set("ACGTRYSWKMBDHVN-.".split(""));
 const RNA_CODES = new Set("ACGURYSWKMBDHVN-.".split(""));
