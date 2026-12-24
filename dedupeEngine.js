@@ -171,7 +171,8 @@ export function dedupeRecords(records = [], options = {}) {
       reverseComplementUsed: rcAllowed,
       effectiveRepresentativeRule: effectiveRule,
       caseSensitive: Boolean(options.caseSensitive),
-      removeWhitespace: stripSpaces,
+      // What ran: the FASTQ reader strips whitespace whatever the setting says.
+      removeWhitespace: stripSpaces || format === "FASTQ",
       removeGaps: Boolean(options.removeGaps),
       sequenceType,
       format,

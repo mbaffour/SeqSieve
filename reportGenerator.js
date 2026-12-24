@@ -48,7 +48,7 @@ export function generateSummaryReport({ settings, summary, warnings = [], inputM
     "Settings",
     `Deduplication mode: ${summary.dedupeMode}`,
     `Case handling: ${settings.caseSensitive ? "case-sensitive" : "case-insensitive"}`,
-    `Whitespace handling: ${settings.removeWhitespace ? "remove internal whitespace" : "preserve whitespace"}`,
+    `Whitespace handling: ${summary.format === "FASTQ" ? "remove internal whitespace (always, for FASTQ)" : settings.removeWhitespace ? "remove internal whitespace" : "preserve whitespace"}`,
     `Gap handling: ${settings.removeGaps ? "remove gaps" : "preserve gaps"}`,
     `Reverse complement mode: ${summary.reverseComplementUsed ? "enabled" : "disabled"}`,
     `Representative rule: ${summary.effectiveRepresentativeRule}${summary.effectiveRepresentativeRule === settings.representativeRule ? "" : ` (requested ${settings.representativeRule}, which needs FASTQ)`}`,

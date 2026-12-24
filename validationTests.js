@@ -2,7 +2,7 @@ import { parseFasta } from "./fastaParser.js";
 import { parseFastq } from "./fastqParser.js";
 import { dedupeRecords } from "./dedupeEngine.js";
 import { detectSequenceType, reverseComplement, hashString } from "./sequenceUtils.js";
-import { generateMethodsParagraph } from "./reportGenerator.js";
+import { generateMethodsParagraph, generateSummaryReport } from "./reportGenerator.js";
 
 export const demoFasta = `>phage_tail_fiber_A source=M13
 MKKLLFAIPLVVPFYSHS
@@ -384,6 +384,27 @@ export function runValidationTests() {
           && gaps.includes("(- and .) were removed") && renamed.includes("representative and renamed")
           && ![q, id, gaps, renamed].some((t) => t.includes("as the representative rule"));
         return { pass, expected: "no Phred claim on FASTA, no RC claim in ID mode, gaps stated", observed: `${q} | ${id}` };
+      }
+    }
+  );
+
+  tests.push(
+    {
+      name: "FASTQ reports say whitespace was removed, whatever the setting",
+      run: () => {
+        const parsed = parseFastq("@q\nAC GT\n+\nII II\n@r\nACGT\n+\nIIII\n");
+        const settings = baseOptions({ format: "FASTQ", removeWhitespace: false });
+        const result = dedupeRecords(parsed.records, settings);
+        const methods = generateMethodsParagraph(settings, result.summary);
+        const report = generateSummaryReport({ settings, summary: result.summary });
+        const line = report.split("\n").find((l) => l.startsWith("Whitespace handling"));
+        return {
+          pass: result.summary.uniqueRecords === 1 && result.summary.removeWhitespace === true
+            && methods.includes("internal whitespace was removed") && !methods.includes("whitespace was kept")
+            && line === "Whitespace handling: remove internal whitespace (always, for FASTQ)",
+          expected: "1 unique; summary, methods and report say whitespace was removed",
+          observed: `${result.summary.uniqueRecords} unique; ${result.summary.removeWhitespace}; ${line}; ${methods}`
+        };
       }
     }
   );
