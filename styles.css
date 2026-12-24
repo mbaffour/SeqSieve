@@ -1041,6 +1041,7 @@ textarea {
 }
 
 .sort-button {
+  min-height: 40px; /* design.md: minimum target size */
   border: 0;
   background: none;
   padding: 0;

@@ -38,4 +38,23 @@ check("every element id app.js looks up exists in index.html",
   [...app.matchAll(/\$\("#([A-Za-z]+)"\)/g)].every((m) => html.includes(`id="${m[1]}"`)),
   [...app.matchAll(/\$\("#([A-Za-z]+)"\)/g)].map((m) => m[1]).filter((id) => !html.includes(`id="${id}"`)).join(", "));
 
+// SEQ-R1-02: everything that names or describes a result must read the snapshot
+// taken when it was run, never the live input fields.
+const body = (name) => {
+  const start = app.indexOf(`function ${name}(`);
+  if (start < 0) return "";
+  const end = app.indexOf("\n}\n", start);
+  return app.slice(start, end);
+};
+check("results are named and described by the input they came from",
+  ["renderPreview", "completeAnalysis", "handleExport", "handleCopy"].every((name) => body(name) && !body(name).includes("state.inputMeta"))
+  && ["setFile", "handlePasteInput"].every((name) => body(name).includes("invalidateResults()"))
+  && body("runAnalysis").includes("state.result = null"));
+
+// SEQ-R1-16: the error message is an alert next to the button.
+const alertAt = html.indexOf('id="runError"');
+check("errors are written to an alert beside the Deduplicate button",
+  /id="runError"[^>]*role="alert"/.test(html) && alertAt > html.indexOf('id="dedupeButton"') && alertAt < html.indexOf('id="previewContent"')
+  && body("showMessage").includes("elements.runError.textContent = message") && body("showError").includes("showMessage(message)"));
+
 process.exit(failed ? 1 : 0);

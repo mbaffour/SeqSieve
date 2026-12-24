@@ -10,7 +10,7 @@ Use this when you want to collapse identical sequence content while preserving p
 2. Upload `test-data/simple_duplicates.fasta`.
 3. Keep format as `Auto` or choose `FASTA`.
 4. Set deduplication mode to `By sequence content`.
-5. Keep `Case-insensitive` off and `Remove internal whitespace` on.
+5. Keep `Case-sensitive` off and `Remove internal whitespace` on.
 6. Click `Deduplicate`.
 7. Confirm:
    - Input records: 3
@@ -85,7 +85,7 @@ FASTQ deduplication can alter apparent read abundance. Retain mapping and counts
 
 Use this to understand how SeqSieve reports questionable inputs.
 
-1. Upload `test-data/malformed_records.fasta`.
+1. Upload `test-data/malformed_records.fasta` and set sequence type to `DNA` (unexpected characters are only checked against a known alphabet).
 2. Click `Deduplicate`.
 3. Open the `Warnings` tab.
 4. Review warnings for:
