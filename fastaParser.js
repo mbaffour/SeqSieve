@@ -4,7 +4,7 @@ export function parseFasta(text) {
   const warnings = [];
   const errors = [];
   const records = [];
-  const lines = String(text ?? "").replace(/^\uFEFF/, "").split(/\r?\n/);
+  const lines = String(text ?? "").replace(/^\uFEFF/, "").split(/\r\n|\n|\r/);
   const idCounts = new Map();
   let current = null;
   let sawHeader = false;

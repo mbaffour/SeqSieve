@@ -276,6 +276,45 @@ export function runValidationTests() {
     }
   ];
 
+  tests.push(
+    {
+      name: "FASTQ: blank lines between records lose and invent nothing",
+      run: () => {
+        const p = parseFastq("\n@r1\nACGT\n+\nIIII\n\n@r2\nTTTT\n+\n@III\n@r3\nGGGG\n+\n@@@@\n\n");
+        const z = parseFastq("@e\n\n+\n\n@r\nAC\n+\nII\n");
+        const seen = p.records.map((r) => `${r.id}:${r.sequence}`).join(",");
+        return {
+          pass: !p.errors.length && seen === "r1:ACGT,r2:TTTT,r3:GGGG" && z.records.length === 2,
+          expected: "r1:ACGT,r2:TTTT,r3:GGGG; zero-length read kept",
+          observed: `${seen}; ${z.records.length}`
+        };
+      }
+    },
+    {
+      name: "FASTQ: wrapped or mismatched records are refused, a truncated tail is dropped with a warning",
+      run: () => {
+        const wrapped = parseFastq("@r1\nACGT\nACGT\n+\nIIII\nIIII\n");
+        const short = parseFastq("@r1\nACGTAC\n+\nIII\n");
+        const cut = parseFastq("@r1\nACGT\n+\nIIII\n@r2\nTT\n");
+        return {
+          pass: wrapped.errors[0]?.includes("Line 3") && short.errors[0]?.includes('"r1"')
+            && !cut.errors.length && cut.records.length === 1 && cut.warnings[0]?.includes("dropped"),
+          expected: "two errors naming line/record; one warning",
+          observed: JSON.stringify([wrapped.errors, short.errors, cut.warnings])
+        };
+      }
+    },
+    {
+      name: "CR-only line endings are read as lines",
+      run: () => {
+        const fa = parseFasta(">a\rACGT\r>b\rGG\r");
+        const fq = parseFastq("@a\rAC\r+\rII\r");
+        const seen = fa.records.map((r) => r.sequence).join(",");
+        return { pass: seen === "ACGT,GG" && fq.records[0]?.sequence === "AC", expected: "ACGT,GG and AC", observed: seen };
+      }
+    }
+  );
+
   return tests.map((test) => {
     try {
       const outcome = test.run();
