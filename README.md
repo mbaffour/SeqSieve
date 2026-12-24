@@ -55,9 +55,15 @@ SeqSieve can retain:
 - Highest mean Phred+33 quality for FASTQ
 - Deterministic renamed representatives such as `rep_000001`
 
-Representative choice is recorded in exported reports.
+Representative choice is recorded in exported reports. Ties go to the first occurrence. With "Remove internal whitespace" on, whitespace is not counted by "Longest sequence" and is not written to the exported sequence; gap characters are counted and written as in the input, even when "Remove gaps" is on for comparison.
+
+## Reading the mapping table
+
+`match_orientation` is relative to the exported representative: `forward` means the record reads like the representative after normalization, `reverse_complement` means it must be reverse-complemented to do so. It is `forward` for palindromes, when reverse-complement matching is off, and in ID mode.
 
 ## FASTQ Caveats
+
+FASTQ must be four lines per record (header, sequence, `+`, quality). Blank lines between records are skipped. A wrong header or `+` line, or a sequence and quality of different lengths (including wrapped FASTQ), rejects the whole input with the line number; an incomplete last record is dropped with a warning.
 
 Deduplicating FASTQ reads may remove apparent abundance. Counts and mapping tables should be retained and interpreted alongside deduplicated outputs. The highest mean quality option computes mean Phred+33 quality for representative selection among exact duplicate sequences.
 
@@ -147,23 +153,27 @@ The design contract is documented in `design.md`. The CSS is token-driven and in
 
 ## Related Tools
 
-This collection has two other sequence-deduplication tools; none of the three
-is "superseded" by another, but they trade off differently:
+[SeqDedupe](https://github.com/mbaffour/seqdedupe) is the R/Shiny sibling of this tool. Neither supersedes the other: pick SeqDedupe for pre-deduplication QC filters and multi-file merge; pick SeqSieve for reverse-complement matching, richer provenance exports, or a no-install workflow.
 
-- **SeqDedupe** (R/Shiny) has pre-dedup length/GC/N/ambiguity filters,
-  before/after length histograms, and multi-file merge that SeqSieve doesn't.
-  It has no reverse-complement matching and, on internal whitespace within a
-  sequence line, disagrees with SeqSieve (SeqDedupe strips it; SeqSieve
-  normalizes it away by default too, but check its README for exact
-  semantics before assuming the two tools will group an input identically).
-- **SeqSieve** (this tool) has reverse-complement-aware matching, five
-  representative-selection rules, richer provenance exports (mapping/
-  duplicate-group/reproducibility JSON), whitespace/gap/case toggles, and a
-  CI-backed validation suite.
+## How SeqSieve and SeqDedupe compare
 
-Pick SeqDedupe when you want pre-dedup QC filtering and multi-file merge in a
-GUI R app; pick SeqSieve for reverse-complement awareness, richer per-record
-provenance, or a browser-only (no-install) workflow.
+Checked on the same seeded inputs (400 FASTA records and 400 FASTQ reads, first occurrence, defaults): sequence grouping is identical record for record (183 FASTA groups, 115 FASTQ groups).
+
+| | SeqSieve (browser) | SeqDedupe (R Shiny) |
+|---|---|---|
+| Identifier grouping | "By sequence ID": the first word of the header | "By full header": the whole header line (313 groups against SeqSieve's 203 on the FASTA test set) |
+| Combined grouping | "By full record": first word + sequence | "By both": whole header + sequence |
+| Reverse complement | optional, off by default | not supported |
+| Letter case | ignored by default | ignored by default |
+| Internal whitespace | removed by default (and not exported) | always removed |
+| Gaps (`-`, `.`) | kept by default; can be removed | kept |
+| U and T | different letters | different letters |
+| `;` and `#` comment lines in FASTA | skipped with a warning | skipped with a warning |
+| FASTQ | strict four-line records; a damaged or wrapped file is refused, an incomplete last record is dropped with a warning | same rules |
+| Gzip | single-member files only | any gzip file |
+| FASTA export | header plus ` count=N`, wrapped at 60 by default | header unchanged, wrapped at 80 by default |
+| Representative | five rules | first or last occurrence |
+| Pre-filters and multi-file merge | no | yes |
 
 ## Roadmap
 

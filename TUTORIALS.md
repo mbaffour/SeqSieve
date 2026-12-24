@@ -45,7 +45,7 @@ Use this when forward and reverse-complement DNA/RNA records should be treated a
 3. Run with reverse complement off and confirm two unique records.
 4. Turn on `Treat reverse complements as duplicates`.
 5. Run again and confirm one unique representative.
-6. Open the mapping table and inspect `match_orientation`.
+6. Open the mapping table and inspect `match_orientation`: it says whether each record reads like the representative (`forward`) or is its reverse complement (`reverse_complement`).
 
 The representative sequence remains in its selected original orientation. SeqSieve uses the canonicalized sequence only for comparison.
 

@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.0 — December 2026 loop
+
+- Numbers change: `match_orientation` (mapping TSV) and `matchOrientation` (JSON) are now relative to the exported representative. Before, they were relative to a hidden canonical strand: for records GCATT, GCATT, AATGC with representative GCATT the column read reverse_complement, reverse_complement, forward; it now reads forward, forward, reverse_complement. Grouping is unchanged.
+- Numbers change: with "Remove internal whitespace" on, whitespace is no longer written to the exported sequence or counted by "Longest sequence" and `representative_length`. For `ACGT` / `A C G T` the representative was the spaced copy with length 7; it is now the first record, `ACGT`, length 4.
+- Results belong to the input and settings they came from: they are cleared when either changes or a run fails, and exports are named after that input.
+- FASTQ is read strictly (same rules as SeqDedupe): blank lines between records no longer create fake reads; damaged or wrapped files are refused; an incomplete last record is dropped with a warning. FASTQ sequences and qualities have whitespace removed on reading.
+- CR-only line endings are read.
+- The methods paragraph states only what ran (no quality selection on FASTA, no reverse-complement claim in ID mode, gap/case/whitespace handling stated).
+- Counts TSV gains a last column, `group_id`.
+- Result bars are drawn (they were empty); errors appear by the Deduplicate button; results scroll into view; FASTQ export is disabled for FASTA input.
+- The workbench is directly under the headline, the duplicate "Analyze only" button is gone, the header no longer sticks on phones, the filter box shows only where it filters, table columns sort by keyboard and reverse on a second press, and a notice explains why nothing works when opened from disk.
+- Multi-member gzip files get a clear message.
+- One version number everywhere; `npm test` checks it.
+
 ## 0.2.0 — 2026-09 audit fixes
 
 Fixes from the September 2026 sequence-utilities audit (SS-1 through SS-6;
