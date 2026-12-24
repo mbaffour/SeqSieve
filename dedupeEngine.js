@@ -3,6 +3,7 @@ import {
   hashString,
   normalizeSequence,
   normalizeType,
+  reverseComplement,
   validateAlphabet
 } from "./sequenceUtils.js";
 
@@ -13,9 +14,16 @@ export function dedupeRecords(records = [], options = {}) {
   const mode = options.mode || "sequence";
   const format = options.format || "FASTA";
   const sequenceType = options.sequenceType || "Mixed/Unknown";
-  const rcAllowed = options.reverseComplement && (sequenceType === "DNA" || sequenceType === "RNA");
+  const rcApplies = options.reverseComplement && (sequenceType === "DNA" || sequenceType === "RNA");
+  const rcAllowed = Boolean(rcApplies && mode !== "id");
+  const requestedRule = options.representativeRule || "first";
+  const effectiveRule = requestedRule === "highest_mean_quality" && format !== "FASTQ" ? "first" : requestedRule;
+  const stripSpaces = options.removeWhitespace !== false;
 
-  if (options.reverseComplement && !rcAllowed) {
+  if (rcApplies && mode === "id") {
+    warnings.push("Reverse-complement matching is not used in sequence ID mode: records are grouped by identifier alone.");
+  }
+  if (options.reverseComplement && !rcApplies) {
     warnings.push("Reverse-complement matching was requested but only applies to DNA/RNA records; it was not used.");
   }
   if (format !== "FASTQ" && options.representativeRule === "highest_mean_quality") {
@@ -28,11 +36,8 @@ export function dedupeRecords(records = [], options = {}) {
 
     const normalized = normalizeSequence(record.sequence, options);
     let comparisonSequence = normalized;
-    let orientation = "forward";
-    if (rcAllowed && (mode === "sequence" || mode === "record")) {
-      const canonical = canonicalizeForReverseComplement(normalized, sequenceType);
-      comparisonSequence = canonical.canonicalSequence;
-      orientation = canonical.orientation;
+    if (rcAllowed) {
+      comparisonSequence = canonicalizeForReverseComplement(normalized, sequenceType).canonicalSequence;
     }
 
     const key = makeKey(record, comparisonSequence, mode);
@@ -41,7 +46,6 @@ export function dedupeRecords(records = [], options = {}) {
         key,
         keyHash: hashString(key),
         records: [],
-        memberOrientations: new Map(),
         // Normalized (comparison) sequence per member, keyed by original
         // index. In "sequence"/"record" mode every member's comparisonSequence
         // is the key itself; in "id" mode members can genuinely differ (SS-3),
@@ -52,12 +56,21 @@ export function dedupeRecords(records = [], options = {}) {
     }
     const group = groupsByKey.get(key);
     group.records.push(record);
-    group.memberOrientations.set(record.index, orientation);
     group.memberNormalizedSequences.set(record.index, normalized);
   });
 
   const groups = [...groupsByKey.values()].map((group, index) => {
     const representativeRecord = selectRepresentative(group.records, options, format);
+    // Whitespace removed for comparison must not come back in the output.
+    const representativeSequence = stripSpaces
+      ? representativeRecord.sequence.replace(/\s+/g, "")
+      : representativeRecord.sequence;
+    const representativeNormalized = group.memberNormalizedSequences.get(representativeRecord.index);
+    // Orientation is relative to the exported representative: a member is
+    // "reverse_complement" when it must be flipped to read like it.
+    const orientationOf = (record) => (rcAllowed && group.memberNormalizedSequences.get(record.index) !== representativeNormalized
+      ? "reverse_complement"
+      : "forward");
     const rename = options.representativeRule === "rename";
     const representativeId = rename ? `${options.renamePrefix || "rep_"}${String(index + 1).padStart(6, "0")}` : representativeRecord.id;
     const representativeHeader = rename
@@ -80,7 +93,7 @@ export function dedupeRecords(records = [], options = {}) {
       originalHeader: record.header,
       sequenceLength: record.sequence.length,
       normalizedLength: (group.memberNormalizedSequences.get(record.index) || "").length,
-      matchOrientation: group.memberOrientations.get(record.index) || "forward",
+      matchOrientation: orientationOf(record),
       isRepresentative: record.index === representativeRecord.index,
       meanQuality: record.meanQuality ?? ""
     }));
@@ -92,7 +105,7 @@ export function dedupeRecords(records = [], options = {}) {
       representativeRecord,
       representativeId,
       representativeHeader,
-      representativeSequence: representativeRecord.sequence,
+      representativeSequence,
       representativeQuality: representativeRecord.quality || "",
       count: group.records.length,
       normalizedLength: group.normalizedLength,
@@ -133,7 +146,8 @@ export function dedupeRecords(records = [], options = {}) {
     representative_id: group.representativeId,
     count: group.count,
     representative_length: group.representativeSequence.length,
-    representative_header: group.representativeHeader
+    representative_header: group.representativeHeader,
+    group_id: group.groupId
   }));
 
   const runtimeMs = performance.now() - start;
@@ -154,7 +168,11 @@ export function dedupeRecords(records = [], options = {}) {
       largestGroupSize: groups.length ? groups.reduce((m, group) => (group.count > m ? group.count : m), 0) : 0,
       dedupeMode: mode,
       representativeRule: options.representativeRule,
-      reverseComplementUsed: Boolean(rcAllowed),
+      reverseComplementUsed: rcAllowed,
+      effectiveRepresentativeRule: effectiveRule,
+      caseSensitive: Boolean(options.caseSensitive),
+      removeWhitespace: stripSpaces,
+      removeGaps: Boolean(options.removeGaps),
       sequenceType,
       format,
       runtimeMs
@@ -171,7 +189,10 @@ function makeKey(record, comparisonSequence, mode) {
 function selectRepresentative(records, options, format) {
   const rule = options.representativeRule || "first";
   if (rule === "longest_sequence") {
-    return [...records].sort((a, b) => b.sequence.length - a.sequence.length || a.index - b.index)[0];
+    const length = options.removeWhitespace !== false
+      ? (record) => record.sequence.replace(/\s+/g, "").length
+      : (record) => record.sequence.length;
+    return [...records].sort((a, b) => length(b) - length(a) || a.index - b.index)[0];
   }
   if (rule === "longest_header") {
     return [...records].sort((a, b) => b.header.length - a.header.length || a.index - b.index)[0];

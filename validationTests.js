@@ -2,6 +2,7 @@ import { parseFasta } from "./fastaParser.js";
 import { parseFastq } from "./fastqParser.js";
 import { dedupeRecords } from "./dedupeEngine.js";
 import { detectSequenceType, reverseComplement, hashString } from "./sequenceUtils.js";
+import { generateMethodsParagraph } from "./reportGenerator.js";
 
 export const demoFasta = `>phage_tail_fiber_A source=M13
 MKKLLFAIPLVVPFYSHS
@@ -311,6 +312,69 @@ export function runValidationTests() {
         const fq = parseFastq("@a\rAC\r+\rII\r");
         const seen = fa.records.map((r) => r.sequence).join(",");
         return { pass: seen === "ACGT,GG" && fq.records[0]?.sequence === "AC", expected: "ACGT,GG and AC", observed: seen };
+      }
+    }
+  );
+
+  tests.push(
+    {
+      name: "match_orientation is relative to the exported representative",
+      run: () => {
+        const parsed = parseFasta(">rep\nGCATT\n>same\nGCATT\n>rc\nAATGC\n>single\nTTTTG\n>pal\nACGT\n>pal2\nacgt\n");
+        const result = dedupeRecords(parsed.records, baseOptions({ reverseComplement: true }));
+        const seen = result.mappingRows.map((r) => `${r.original_id}=${r.match_orientation === "forward" ? "F" : "R"}`).join(" ");
+
+        let state = 12345;
+        const next = (n) => { state = (state * 1103515245 + 12345) % 2147483648; return Math.floor((state / 2147483648) * n); };
+        const bases = Array.from({ length: 40 }, () => Array.from({ length: 3 + next(6) }, () => "ACGT"[next(4)]).join(""));
+        const text = Array.from({ length: 300 }, (_, i) => {
+          const s = bases[next(bases.length)];
+          return `>r${i}\n${next(2) ? reverseComplement(s, "DNA") : s}\n`;
+        }).join("");
+        const random = parseFasta(text);
+        const consistent = dedupeRecords(random.records, baseOptions({ reverseComplement: true })).groups.every((g) => g.members.every((m) => {
+          const s = random.records[m.originalIndex].sequence;
+          return (m.matchOrientation === "forward" ? s : reverseComplement(s, "DNA")) === g.representativeSequence;
+        }));
+        return {
+          pass: seen === "rep=F same=F rc=R single=F pal=F pal2=F" && consistent,
+          expected: "rep=F same=F rc=R single=F pal=F pal2=F; flipping by the column reproduces the representative",
+          observed: `${seen}; consistent=${consistent}`
+        };
+      }
+    },
+    {
+      name: "whitespace removed for comparison is not exported",
+      run: () => {
+        const parsed = parseFasta(">a\nACGTA\n>b\nA C G T A\n");
+        const g = dedupeRecords(parsed.records, baseOptions({ representativeRule: "longest_sequence" })).groups[0];
+        const kept = dedupeRecords(parsed.records, baseOptions({ representativeRule: "longest_sequence", removeWhitespace: false }));
+        const row = dedupeRecords(parsed.records, baseOptions()).countRows[0];
+        return {
+          pass: g.representativeRecord.id === "a" && g.representativeSequence === "ACGTA" && row.representative_length === 5
+            && row.group_id === "group_000001" && kept.groups.length === 2,
+          expected: "first of equal lengths, ACGTA, length 5, group_id; unchanged when the option is off",
+          observed: `${g.representativeRecord.id} ${g.representativeSequence} ${row.representative_length} ${row.group_id} ${kept.groups.length}`
+        };
+      }
+    },
+    {
+      name: "methods text states only what ran",
+      run: () => {
+        const parsed = parseFasta(">a x\nAC-GT\n>a y\nACGT\n");
+        const text = (o) => {
+          const options = baseOptions(o);
+          return generateMethodsParagraph(options, dedupeRecords(parsed.records, options).summary);
+        };
+        const q = text({ representativeRule: "highest_mean_quality" });
+        const id = text({ mode: "id", reverseComplement: true });
+        const gaps = text({ removeGaps: true });
+        const renamed = text({ representativeRule: "rename" });
+        const pass = !q.includes("Phred") && q.includes("first occurrence of each unique sequence")
+          && !id.includes("Reverse") && id.includes("first occurrence of each unique identifier")
+          && gaps.includes("(- and .) were removed") && renamed.includes("representative and renamed")
+          && ![q, id, gaps, renamed].some((t) => t.includes("as the representative rule"));
+        return { pass, expected: "no Phred claim on FASTA, no RC claim in ID mode, gaps stated", observed: `${q} | ${id}` };
       }
     }
   );

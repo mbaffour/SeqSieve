@@ -65,7 +65,8 @@ export function exportCountsTsv(result) {
     "representative_id",
     "count",
     "representative_length",
-    "representative_header"
+    "representative_header",
+    "group_id"
   ]);
 }
 
