@@ -63,7 +63,7 @@ Representative choice is recorded in exported reports. Ties go to the first occu
 
 ## FASTQ Caveats
 
-FASTQ must be four lines per record (header, sequence, `+`, quality). Blank lines between records are skipped. A wrong header or `+` line, or a sequence and quality of different lengths (including wrapped FASTQ), rejects the whole input with the line number; an incomplete last record is dropped with a warning.
+FASTQ must be four lines per record (header, sequence, `+`, quality). Blank lines between records are skipped. A wrong header or `+` line, or a sequence and quality of different lengths (including wrapped FASTQ), rejects the whole input with the line number; an incomplete last record is dropped with a warning. Spaces and tabs inside sequence and quality lines are always removed, whatever the "Remove internal whitespace" setting says.
 
 Deduplicating FASTQ reads may remove apparent abundance. Counts and mapping tables should be retained and interpreted alongside deduplicated outputs. The highest mean quality option computes mean Phred+33 quality for representative selection among exact duplicate sequences.
 

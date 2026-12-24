@@ -292,6 +292,15 @@ export function runValidationTests() {
       }
     },
     {
+      name: "FASTQ: spaces inside sequence and quality lines are not bases or scores",
+      run: () => {
+        const p = parseFastq("@q\nAC GT\n+\nII II\n");
+        const r = p.records[0];
+        const seen = r ? `${r.sequence}/${r.quality}/${r.rawSequenceLength}/Q${r.meanQuality}` : "none";
+        return { pass: seen === "ACGT/IIII/4/Q40", expected: "ACGT/IIII/4/Q40", observed: seen };
+      }
+    },
+    {
       name: "FASTQ: wrapped or mismatched records are refused, a truncated tail is dropped with a warning",
       run: () => {
         const wrapped = parseFastq("@r1\nACGT\nACGT\n+\nIIII\nIIII\n");
