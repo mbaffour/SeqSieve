@@ -17,10 +17,14 @@ import {
 import { generateMethodsParagraph } from "./reportGenerator.js";
 import { demoFasta, runValidationTests } from "./validationTests.js";
 
+const FILTERABLE_TABS = new Set(["mapping", "groups", "counts", "warnings"]);
+
 const state = {
   file: null,
   inputText: "",
   inputMeta: {},
+  resultMeta: {},
+  runId: 0,
   settings: null,
   result: null,
   methodsParagraph: "",
@@ -44,7 +48,9 @@ const elements = {
   themeToggle: $("#themeToggle"),
   demoButton: $("#demoButton"),
   uploadShortcut: $("#uploadShortcut"),
-  analyzeButton: $("#analyzeButton"),
+  runError: $("#runError"),
+  resultsSection: $(".results"),
+  fastqExport: $('[data-export="fastq"]'),
   dedupeButton: $("#dedupeButton"),
   cancelButton: $("#cancelButton"),
   resetButton: $("#resetButton"),
@@ -73,8 +79,10 @@ function init() {
   elements.uploadShortcut.addEventListener("click", () => elements.fileInput.click());
   elements.fileInput.addEventListener("change", handleFileSelection);
   elements.pasteInput.addEventListener("input", handlePasteInput);
-  elements.analyzeButton.addEventListener("click", () => runAnalysis("analyze"));
-  elements.dedupeButton.addEventListener("click", () => runAnalysis("dedupe"));
+  elements.dedupeButton.addEventListener("click", runAnalysis);
+  $(".settings-panel").addEventListener("input", invalidateResults);
+  $(".settings-panel").addEventListener("change", invalidateResults);
+  $("#appVersion").textContent = `SeqSieve v${APP_VERSION}`;
   elements.cancelButton.addEventListener("click", cancelRun);
   elements.resetButton.addEventListener("click", resetApp);
   elements.runTestsButton.addEventListener("click", renderValidationTests);
@@ -117,7 +125,23 @@ function handleFileSelection(event) {
   if (file) setFile(file);
 }
 
+// Results only stand for the input and settings they were computed from.
+function invalidateResults() {
+  const wasRunning = !elements.cancelButton.disabled;
+  if (wasRunning) cancelRun();
+  if (!state.result && !wasRunning && !elements.runError.textContent) return;
+  state.result = null;
+  state.settings = null;
+  state.resultMeta = {};
+  state.methodsParagraph = "";
+  state.summaryReport = "";
+  showMessage("");
+  renderEmptyState();
+  setProgress("Input or settings changed: run again", 0);
+}
+
 function setFile(file) {
+  invalidateResults();
   state.file = file;
   state.inputText = "";
   elements.pasteInput.value = "";
@@ -133,6 +157,7 @@ function setFile(file) {
 }
 
 function handlePasteInput() {
+  invalidateResults();
   state.file = null;
   state.inputText = elements.pasteInput.value;
   state.inputMeta = {
@@ -166,23 +191,33 @@ function loadDemo() {
   elements.pasteInput.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
-async function runAnalysis(intent) {
+async function runAnalysis() {
+  const runId = ++state.runId;
+  // Snapshot what is being run; the input fields may change before it ends.
+  const meta = { ...state.inputMeta };
+  const options = collectOptions();
+  state.result = null;
+  state.resultMeta = {};
+  showMessage("");
+  renderEmptyState();
   try {
     setBusy(true);
     state.startedAt = performance.now();
     state.runtimeTimer = window.setInterval(updateRuntime, 80);
     setProgress("Reading", 5);
     const { text, warnings } = await getInputText();
+    if (runId !== state.runId) return;
     if (!text.trim()) throw new Error("Provide a FASTA or FASTQ file, or paste sequence text before running SeqSieve.");
     state.inputText = text;
     if (warnings.length) renderFileMeta(warnings);
-    const options = collectOptions();
-    await runWithWorkerOrFallback(text, options, warnings);
-    elements.stageLabel.textContent = intent === "analyze" ? "Analysis complete" : "Deduplication complete";
+    await runWithWorkerOrFallback(text, options, warnings, meta);
+    if (runId !== state.runId) return;
+    elements.stageLabel.textContent = "Deduplication complete";
+    elements.resultsSection.scrollIntoView({ behavior: "smooth", block: "start" });
   } catch (error) {
-    showError(error.message || String(error));
+    if (runId === state.runId) showError(error.message || String(error));
   } finally {
-    setBusy(false);
+    if (runId === state.runId) setBusy(false);
   }
 }
 
@@ -194,8 +229,13 @@ async function getInputText() {
         throw new Error("This browser does not support native gzip decompression. Use an uncompressed FASTA/FASTQ file.");
       }
       warnings.push("Gzip file decompressed locally in browser memory.");
-      const stream = state.file.stream().pipeThrough(new DecompressionStream("gzip"));
-      return { text: await new Response(stream).text(), warnings };
+      try {
+        const stream = state.file.stream().pipeThrough(new DecompressionStream("gzip"));
+        return { text: await new Response(stream).text(), warnings };
+      } catch {
+        // Browsers stop after the first block of a multi-member gzip file.
+        throw new Error("This .gz file could not be decompressed here. Files made by bgzip or by joining .gz files hold several blocks, which the browser cannot read: decompress it first (gunzip) and load the plain file.");
+      }
     }
     return { text: await state.file.text(), warnings };
   }
@@ -218,11 +258,11 @@ function collectOptions() {
   };
 }
 
-function runWithWorkerOrFallback(text, options, inputWarnings = []) {
+function runWithWorkerOrFallback(text, options, inputWarnings, meta) {
   return new Promise((resolve, reject) => {
     if (!window.Worker) {
       try {
-        completeAnalysis(runDirect(text, options, inputWarnings), options);
+        completeAnalysis(runDirect(text, options, inputWarnings), options, meta);
         resolve();
       } catch (error) {
         reject(error);
@@ -245,7 +285,7 @@ function runWithWorkerOrFallback(text, options, inputWarnings = []) {
         worker.terminate();
         state.worker = null;
         message.result.warnings = [...inputWarnings, ...message.result.warnings];
-        completeAnalysis(message.result, options);
+        completeAnalysis(message.result, options, meta);
         resolve();
       }
     };
@@ -253,7 +293,7 @@ function runWithWorkerOrFallback(text, options, inputWarnings = []) {
       worker.terminate();
       state.worker = null;
       try {
-        completeAnalysis(runDirect(text, options, inputWarnings), options);
+        completeAnalysis(runDirect(text, options, inputWarnings), options, meta);
         resolve();
       } catch (error) {
         reject(error);
@@ -284,16 +324,18 @@ function runDirect(text, options, inputWarnings = []) {
   return result;
 }
 
-function completeAnalysis(result, options) {
+function completeAnalysis(result, options, meta) {
   setProgress("Complete", 100);
   state.result = result;
+  state.resultMeta = meta;
+  updateExportButtons();
   state.settings = { ...options };
   state.methodsParagraph = generateMethodsParagraph(options, result.summary);
   state.summaryReport = exportSummaryReport({
     settings: options,
     summary: result.summary,
     warnings: result.warnings,
-    inputMeta: state.inputMeta,
+    inputMeta: meta,
     methodsParagraph: state.methodsParagraph
   });
   renderResults();
@@ -358,9 +400,10 @@ function renderVisualizations() {
 }
 
 function renderPreview() {
+  $(".filter-label").hidden = !FILTERABLE_TABS.has(state.activeTab);
   const result = state.result;
   if (!result) {
-    elements.previewContent.innerHTML = `<div class="empty-state">Run analysis to preview deduplicated sequences, tables, warnings, methods text, and JSON metadata.</div>`;
+    elements.previewContent.innerHTML = `<div class="empty-state">Press Deduplicate to preview deduplicated sequences, tables, warnings, methods text, and JSON metadata.</div>`;
     return;
   }
   const filter = elements.previewFilter.value.trim().toLowerCase();
@@ -380,7 +423,7 @@ function renderPreview() {
       settings: state.settings,
       summary: result.summary,
       warnings: result.warnings,
-      inputMeta: state.inputMeta,
+      inputMeta: state.resultMeta,
       groups: result.groups
     }, false);
     elements.previewContent.innerHTML = `<pre class="code-block">${escapeHtml(json)}</pre>`;
@@ -395,24 +438,31 @@ function renderTable(rows, filter) {
     elements.previewContent.innerHTML = `<div class="empty-state">No rows to preview.</div>`;
     return;
   }
-  const sortKey = state.sort[state.activeTab];
-  if (sortKey) {
-    visible = [...visible].sort((a, b) => String(a[sortKey]).localeCompare(String(b[sortKey]), undefined, { numeric: true }));
+  const sort = state.sort[state.activeTab];
+  if (sort) {
+    const sign = sort.descending ? -1 : 1;
+    visible = [...visible].sort((a, b) => sign * String(a[sort.key]).localeCompare(String(b[sort.key]), undefined, { numeric: true }));
   }
   const limited = visible.slice(0, 100);
   elements.previewContent.innerHTML = `
     <div class="table-wrap">
       <table>
-        <thead><tr>${columns.map((column) => `<th data-sort="${escapeHtml(column)}">${escapeHtml(column)}</th>`).join("")}</tr></thead>
+        <thead><tr>${columns.map((column) => {
+          const direction = sort?.key === column ? (sort.descending ? "descending" : "ascending") : "none";
+          return `<th aria-sort="${direction}"><button type="button" class="sort-button" data-sort="${escapeHtml(column)}">${escapeHtml(column)}</button></th>`;
+        }).join("")}</tr></thead>
         <tbody>${limited.map((row) => `<tr>${columns.map((column) => `<td>${escapeHtml(row[column])}</td>`).join("")}</tr>`).join("")}</tbody>
       </table>
     </div>
     <div class="empty-state">Showing ${limited.length} of ${visible.length} matching rows. Exports include all rows.</div>
   `;
-  elements.previewContent.querySelectorAll("th").forEach((th) => {
-    th.addEventListener("click", () => {
-      state.sort[state.activeTab] = th.dataset.sort;
+  elements.previewContent.querySelectorAll(".sort-button").forEach((button) => {
+    button.addEventListener("click", () => {
+      const key = button.dataset.sort;
+      const previous = state.sort[state.activeTab];
+      state.sort[state.activeTab] = { key, descending: previous?.key === key && !previous.descending };
       renderPreview();
+      elements.previewContent.querySelector(`[data-sort="${CSS.escape(key)}"]`)?.focus();
     });
   });
 }
@@ -430,32 +480,29 @@ function setActiveTab(tabName) {
     const active = tab.dataset.tab === tabName;
     tab.classList.toggle("active", active);
     tab.setAttribute("aria-selected", String(active));
+    if (active) elements.previewContent.setAttribute("aria-labelledby", tab.id);
   });
   renderPreview();
 }
 
 function handleExport(type) {
   if (!state.result) {
-    showError("Run analysis before exporting.");
+    showError("Press Deduplicate before exporting.");
     return;
   }
-  const base = sanitizeFilename(state.inputMeta.name || "seqsieve");
-  const settings = state.settings || collectOptions();
+  const base = sanitizeFilename(state.resultMeta.name || "seqsieve");
+  const settings = state.settings;
   const payload = {
     settings,
     summary: state.result.summary,
     warnings: state.result.warnings,
-    inputMeta: state.inputMeta,
+    inputMeta: state.resultMeta,
     groups: state.result.groups,
     methodsParagraph: state.methodsParagraph
   };
 
   if (type === "fasta") downloadTextFile(timestampedFilename(base, "deduplicated.fasta"), exportDeduplicatedFasta(state.result, settings), "text/x-fasta");
-  if (type === "fastq") {
-    if (state.result.summary.format !== "FASTQ") {
-      showError("FASTQ export is available only for FASTQ inputs.");
-      return;
-    }
+  if (type === "fastq" && state.result.summary.format === "FASTQ") {
     downloadTextFile(timestampedFilename(base, "deduplicated.fastq"), exportDeduplicatedFastq(state.result, settings), "text/plain");
   }
   if (type === "mapping") downloadTextFile(timestampedFilename(base, "mapping.tsv"), exportMappingTsv(state.result), "text/tab-separated-values");
@@ -467,7 +514,7 @@ function handleExport(type) {
 
 async function handleCopy(type) {
   if (!state.result) {
-    showError("Run analysis before copying report text.");
+    showError("Press Deduplicate before copying report text.");
     return;
   }
   const text = type === "methods" ? state.methodsParagraph : state.summaryReport;
@@ -479,7 +526,7 @@ async function handleCopy(type) {
   } catch (error) {
     // Clipboard access can be blocked (insecure context, denied permission, or
     // older browsers); fall back to downloading the text so it is never lost.
-    const base = sanitizeFilename(state.inputMeta.name || "seqsieve");
+    const base = sanitizeFilename(state.resultMeta.name || "seqsieve");
     const suffix = type === "methods" ? "methods.txt" : "summary.txt";
     downloadTextFile(timestampedFilename(base, suffix), text, "text/plain");
     setProgress(`${label} downloaded (clipboard unavailable)`, 100);
@@ -509,6 +556,7 @@ function renderValidationTests() {
 }
 
 function cancelRun() {
+  state.runId += 1;
   if (state.worker) {
     state.worker.terminate();
     state.worker = null;
@@ -524,8 +572,10 @@ function resetApp() {
   state.inputMeta = {};
   state.settings = null;
   state.result = null;
+  state.resultMeta = {};
   state.methodsParagraph = "";
   state.summaryReport = "";
+  showMessage("");
   elements.fileInput.value = "";
   elements.pasteInput.value = "";
   elements.previewFilter.value = "";
@@ -536,6 +586,7 @@ function resetApp() {
 }
 
 function renderEmptyState() {
+  updateExportButtons();
   elements.statsGrid.innerHTML = [
     ["Input records", "0"],
     ["Unique representatives", "0"],
@@ -547,7 +598,6 @@ function renderEmptyState() {
 }
 
 function setBusy(isBusy) {
-  elements.analyzeButton.disabled = isBusy;
   elements.dedupeButton.disabled = isBusy;
   elements.cancelButton.disabled = !isBusy;
   elements.workerStatus.textContent = isBusy ? "Running" : "Worker ready";
@@ -569,9 +619,21 @@ function setProgress(stage, percent) {
   elements.progressBar.setAttribute("aria-valuenow", String(Math.round(percent)));
 }
 
+function showMessage(message) {
+  elements.runError.textContent = message;
+  elements.runError.hidden = !message;
+}
+
 function showError(message) {
   setProgress("Error", 0);
-  elements.previewContent.innerHTML = `<div class="empty-state"><strong>Error:</strong> ${escapeHtml(message)}</div>`;
+  showMessage(message);
+  elements.runError.scrollIntoView({ block: "nearest" });
+}
+
+function updateExportButtons() {
+  const fastaResult = Boolean(state.result) && state.result.summary.format !== "FASTQ";
+  elements.fastqExport.disabled = fastaResult;
+  elements.fastqExport.title = fastaResult ? "FASTQ export needs FASTQ input." : "";
 }
 
 function estimateFormatFromName(name = "") {
@@ -607,7 +669,7 @@ function vizRow(label, value, percent, color) {
 function rankLine(label, value, percent) {
   return `
     <div class="rank-line">
-      <span>${escapeHtml(label)}</span>
+      <span class="rank-label" title="${escapeHtml(label)}">${escapeHtml(label)}</span>
       <span class="viz-track"><span class="viz-fill" style="width:${percent}%"></span></span>
       <span>${escapeHtml(value)}</span>
     </div>

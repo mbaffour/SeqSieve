@@ -1,4 +1,4 @@
-export const APP_VERSION = "0.1.0";
+export const APP_VERSION = "0.3.1";
 
 const DNA_CODES = new Set("ACGTRYSWKMBDHVN-.".split(""));
 const RNA_CODES = new Set("ACGURYSWKMBDHVN-.".split(""));
@@ -91,7 +91,13 @@ export function reverseComplement(sequence, type = "DNA") {
   for (let i = chars.length - 1; i >= 0; i -= 1) {
     const char = chars[i];
     const upper = char.toUpperCase();
-    const comp = complement[upper] || "N";
+    // Preserve any character outside the IUPAC complement table verbatim
+    // (case-correctly) instead of substituting "N". Substituting "N" made
+    // reverseComplement non-involutive, so two genuinely different sequences
+    // (e.g. "TTTX" and "TTTZ") could canonicalize to the same key and get
+    // silently merged (SS-1). Falling back to the character itself keeps
+    // reverseComplement(reverseComplement(s)) === s for every input.
+    const comp = complement[upper] || upper;
     output.push(char === upper ? comp : comp.toLowerCase());
   }
 
@@ -111,14 +117,25 @@ export function normalizeType(type) {
   return null;
 }
 
+// FNV-1a, run twice with different offset bases and folded into one 64-bit-ish
+// (16 hex char) digest. A single 32-bit FNV-1a (the previous implementation)
+// has a ~70% chance of at least one collision by 100,000 groups (birthday
+// bound), and this value is surfaced to users as `dedupe_key_hash` in the
+// mapping export -- exactly where a join-key collision would silently mis-join
+// rows (SS-4). Grouping itself was never affected: it has always kept the
+// full string key in a Map, never this hash.
 export function hashString(value) {
-  let hash = 2166136261;
   const text = String(value ?? "");
+  let h1 = 2166136261;
+  let h2 = 84696351; // distinct offset basis so the two halves don't correlate
   for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
+    const code = text.charCodeAt(i);
+    h1 ^= code;
+    h1 = Math.imul(h1, 16777619);
+    h2 ^= code;
+    h2 = Math.imul(h2, 2654435761);
   }
-  return (hash >>> 0).toString(16).padStart(8, "0");
+  return (h1 >>> 0).toString(16).padStart(8, "0") + (h2 >>> 0).toString(16).padStart(8, "0");
 }
 
 export function wrapSequence(sequence, width = 60) {

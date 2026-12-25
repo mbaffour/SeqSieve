@@ -55,9 +55,15 @@ SeqSieve can retain:
 - Highest mean Phred+33 quality for FASTQ
 - Deterministic renamed representatives such as `rep_000001`
 
-Representative choice is recorded in exported reports.
+Representative choice is recorded in exported reports. Ties go to the first occurrence. With "Remove internal whitespace" on, whitespace is not counted by "Longest sequence" and is not written to the exported sequence; gap characters are counted and written as in the input, even when "Remove gaps" is on for comparison.
+
+## Reading the mapping table
+
+`match_orientation` is relative to the exported representative: `forward` means the record reads like the representative after normalization, `reverse_complement` means it must be reverse-complemented to do so. It is `forward` for palindromes, when reverse-complement matching is off, and in ID mode.
 
 ## FASTQ Caveats
+
+FASTQ must be four lines per record (header, sequence, `+`, quality). Blank lines between records are skipped. A wrong header or `+` line, or a sequence and quality of different lengths (including wrapped FASTQ), rejects the whole input with the line number; an incomplete last record is dropped with a warning. Spaces and tabs inside sequence and quality lines are always removed, whatever the "Remove internal whitespace" setting says.
 
 Deduplicating FASTQ reads may remove apparent abundance. Counts and mapping tables should be retained and interpreted alongside deduplicated outputs. The highest mean quality option computes mean Phred+33 quality for representative selection among exact duplicate sequences.
 
@@ -88,11 +94,11 @@ Preview tables show the first 100 rows for responsiveness. Downloads include the
 
 Example protein FASTA language:
 
-> Protein sequences were deduplicated by exact sequence identity using SeqSieve v0.1.0. The first occurrence of each unique sequence was retained as the representative sequence. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
+> Protein sequences were deduplicated by exact sequence identity using SeqSieve v0.3.1. For comparison, letter case was ignored, internal whitespace was removed, and gap characters (- and .) were kept. The first occurrence of each unique sequence was retained as the representative. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
 
 Example DNA reverse-complement language:
 
-> DNA sequences were deduplicated by exact normalized sequence identity using SeqSieve v0.1.0. Reverse-complement-aware matching was enabled, and selected representative sequences were retained in their original orientation. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
+> DNA sequences were deduplicated by exact sequence identity using SeqSieve v0.3.1. For comparison, letter case was ignored, internal whitespace was removed, and gap characters (- and .) were kept. Reverse-complement-aware matching was enabled, and selected representative sequences were retained in their original orientation. The first occurrence of each unique sequence was retained as the representative. Original identifiers, full headers, duplicate group membership, and counts were preserved in mapping, duplicate-group, and count tables for downstream interpretation.
 
 ## Browser Limitations
 
@@ -144,6 +150,30 @@ Then open `http://localhost:8000/`.
 ## Design System
 
 The design contract is documented in `design.md`. The CSS is token-driven and includes dark and light themes, accessible focus states, responsive tables, dashboard panels, warning states, and a scientific visual identity.
+
+## Related Tools
+
+[SeqDedupe](https://github.com/mbaffour/seqdedupe) is the R/Shiny sibling of this tool. Neither supersedes the other: pick SeqDedupe for pre-deduplication QC filters and multi-file merge; pick SeqSieve for reverse-complement matching, richer provenance exports, or a no-install workflow.
+
+## How SeqSieve and SeqDedupe compare
+
+Checked on the same seeded inputs (400 FASTA records and 400 FASTQ reads, first occurrence, defaults): sequence grouping is identical record for record (183 FASTA groups, 115 FASTQ groups).
+
+| | SeqSieve (browser) | SeqDedupe (R Shiny) |
+|---|---|---|
+| Identifier grouping | "By sequence ID": the first word of the header | "By full header": the whole header line (313 groups against SeqSieve's 203 on the FASTA test set) |
+| Combined grouping | "By full record": first word + sequence | "By both": whole header + sequence |
+| Reverse complement | optional, off by default | not supported |
+| Letter case | ignored by default | ignored by default |
+| Internal whitespace | removed by default (and not exported) | always removed |
+| Gaps (`-`, `.`) | kept by default; can be removed | kept |
+| U and T | different letters | different letters |
+| `;` and `#` comment lines in FASTA | skipped with a warning | skipped with a warning |
+| FASTQ | strict four-line records; a damaged or wrapped file is refused, an incomplete last record is dropped with a warning | same rules |
+| Gzip | single-member files only | any gzip file |
+| FASTA export | header plus ` count=N`, wrapped at 60 by default | header unchanged, wrapped at 80 by default |
+| Representative | five rules | first or last occurrence |
+| Pre-filters and multi-file merge | no | yes |
 
 ## Roadmap
 

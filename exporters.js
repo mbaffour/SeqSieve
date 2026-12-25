@@ -55,7 +55,8 @@ export function exportDuplicateGroupsTsv(result) {
     "count",
     "member_ids",
     "member_headers",
-    "normalized_length"
+    "normalized_length",
+    "members_share_sequence"
   ]);
 }
 
@@ -64,7 +65,8 @@ export function exportCountsTsv(result) {
     "representative_id",
     "count",
     "representative_length",
-    "representative_header"
+    "representative_header",
+    "group_id"
   ]);
 }
 

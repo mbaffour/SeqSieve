@@ -272,10 +272,9 @@ a {
 
 .hero {
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(320px, 0.9fr);
-  gap: var(--space-8);
-  align-items: center;
-  padding: var(--space-16) 0 var(--space-12);
+  grid-template-columns: 1fr;
+  gap: var(--space-4);
+  padding: var(--space-8) 0 var(--space-6);
 }
 
 .hero > *,
@@ -979,6 +978,11 @@ textarea {
   font-size: 0.86rem;
 }
 
+.viz-track,
+.viz-fill {
+  display: block; /* inline spans ignore width and height: the bars were empty */
+}
+
 .viz-track {
   overflow: hidden;
   height: 14px;
@@ -999,11 +1003,59 @@ textarea {
 
 .rank-line {
   display: grid;
-  grid-template-columns: minmax(80px, 1fr) 4fr auto;
+  grid-template-columns: minmax(80px, 2fr) minmax(0, 3fr) auto;
   gap: var(--space-2);
   align-items: center;
   color: var(--text-muted);
   font-size: 0.82rem;
+}
+
+.results {
+  scroll-margin-top: 90px; /* clear the sticky header */
+}
+
+.filter-label[hidden] {
+  display: none;
+}
+
+.rank-label {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.run-error {
+  margin-top: var(--space-3);
+  border: 1px solid var(--danger);
+  border-radius: 8px;
+  padding: var(--space-3);
+  color: var(--danger);
+  overflow-wrap: anywhere;
+}
+
+.file-notice {
+  margin: var(--space-4);
+  border: 2px solid var(--danger);
+  padding: var(--space-4);
+}
+
+.sort-button {
+  min-height: 40px; /* design.md: minimum target size */
+  border: 0;
+  background: none;
+  padding: 0;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+[aria-sort="ascending"] .sort-button::after { content: " \2191"; }
+[aria-sort="descending"] .sort-button::after { content: " \2193"; }
+
+.workflow-summary .instrument-panel {
+  max-width: 640px;
+  margin: 0 auto;
 }
 
 .results-layout {
@@ -1263,6 +1315,12 @@ details p {
   .hero h1,
   .blog-hero h1 {
     font-size: 1.72rem;
+  }
+}
+
+@media (max-width: 768px) {
+  .site-header {
+    position: static; /* it covered a quarter of a phone screen */
   }
 }
 
